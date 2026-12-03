@@ -87,6 +87,12 @@ main_fun_one = function(pcg,codonTable,gene="Total"){
   }
   read_fasta_to_df <- function(fasta_file) {
     sequences <- read.fasta(fasta_file, as.string = TRUE)
+    # 序列名称不可重复，否则后面按名称展开成矩阵会串行
+    if (anyDuplicated(names(sequences))) {
+      dup_names <- unique(names(sequences)[duplicated(names(sequences))])
+      stop(paste0("序列名称重复：", paste(dup_names, collapse = "、"),
+                  "。请修改 FASTA 标题后重试（第一个空格前的内容作为序列名称）。"))
+    }
     result_df <- data.frame(
       GENE = names(sequences),
       SEQ = as.character(gsub("T", "U", toupper(sequences))),
@@ -101,34 +107,62 @@ main_fun_one = function(pcg,codonTable,gene="Total"){
   write.csv(fasta_df, file = paste(sam, "_01-sequences.csv",sep=""), row.names = FALSE)
   
   # 02.获得所有PCGs的密码子使用情况
+  #    序列先清洗：只保留 IUPAC 核酸字符（含简并/未知/稀有碱基），其余字符（gap、数字、星号等）剔除
+  #    含非 ACGU 的密码子整码跳过，不参与统计；清洗、跳过、尾部余碱基都记到 sam_08-sequence_check.csv
   calculate_gene_codon_frequency <- function(gene_data) {
     gene_name_col <- colnames(gene_data)[1]
     sequence_col <- colnames(gene_data)[2]
     result_list <- list()
+    check_list <- list()
     for (i in 1:nrow(gene_data)) {
       gene_name <- as.character(gene_data[[gene_name_col]][i])
-      seq <- as.character(gene_data[[sequence_col]][i])
+      raw_seq <- as.character(gene_data[[sequence_col]][i])
+      len_raw <- nchar(raw_seq)
+      seq <- gsub("[^ACGURYSWKMBDHVNX]", "", raw_seq)
       len <- nchar(seq)
       full_length <- len - (len %% 3)
-      codons <- strsplit(substr(seq, 1,full_length), "(?<=.{3})", perl = TRUE)
+      codons_all <- unlist(strsplit(substr(seq, 1,full_length), "(?<=.{3})", perl = TRUE))
+      if (is.null(codons_all)) codons_all <- character(0)
+      bad_codons <- codons_all[grepl("[^ACGU]", codons_all)]
+      codons <- codons_all[!grepl("[^ACGU]", codons_all)]
       codon_count <- table(codons)
       total_codons <- sum(codon_count)
       codon_freq <- codon_count / total_codons
-      gene_freq <- data.frame(
-        gene_name = gene_name,
-        #codon = names(codon_freq),
-        count = codon_count,
-        frequency = as.numeric(codon_freq),
+      if (total_codons > 0) {
+        gene_freq <- data.frame(
+          gene_name = gene_name,
+          #codon = names(codon_freq),
+          count = codon_count,
+          frequency = as.numeric(codon_freq),
+          stringsAsFactors = FALSE
+        )
+        result_list[[i]] <- gene_freq
+      }
+      bad_tab <- table(bad_codons)
+      check_list[[i]] <- data.frame(
+        GENE = gene_name,
+        LEN_RAW = len_raw,
+        LEN_CLEAN = len,
+        REMOVED_CHARS = len_raw - len,
+        REMOVED_DETAIL = paste(unique(unlist(strsplit(gsub("[ACGURYSWKMBDHVNX]", "", raw_seq), ""))), collapse = ""),
+        TAIL_BASES = substr(seq, full_length + 1, len),
+        TAIL_LEN = len - full_length,
+        CODONS_USED = as.integer(total_codons),
+        CODONS_SKIPPED = length(bad_codons),
+        SKIPPED_DETAIL = paste(paste0(names(bad_tab), "(", as.integer(bad_tab), ")"), collapse = ";"),
         stringsAsFactors = FALSE
       )
-      result_list[[i]] <- gene_freq
     }
     result <- do.call(rbind, result_list)
     rownames(result) <- NULL
-    return(result)
+    seq_check <- do.call(rbind, check_list)
+    rownames(seq_check) <- NULL
+    return(list(codon_freq = result, seq_check = seq_check))
   }
-  codon_freq <- calculate_gene_codon_frequency(fasta_df)
+  freq_result <- calculate_gene_codon_frequency(fasta_df)
+  codon_freq <- freq_result$codon_freq
   write.csv(codon_freq, file = paste(sam, "_02-Codon_occurrence_in_all_gene.csv",sep=""), row.names = FALSE)
+  write.csv(freq_result$seq_check, file = paste(sam, "_08-sequence_check.csv",sep=""), row.names = FALSE)
   
   # 03.获得所有PCGs，以及整体的密码子使用情况
   generate_codon_list <- function() {

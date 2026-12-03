@@ -2169,6 +2169,7 @@ python SsToFold.py example/trnascanse.ss
 - `05-<GENE>_RSCU.csv`(Table file containing RSCU values and codon usage frequency for the specified gene.)
 - `06-<GENE>_RSCU_plot_file.csv` (Table file containing raw data for custom plotting.)
 - `07-<GENE>_RSCU_plot.pdf`(Images drawn using default parameters.)
+- `08-sequence_check.csv` (Table file recording the per-gene sequence check: raw length, cleaned length, removed characters and their counts, tail bases not forming a complete codon, codons used, and skipped codons containing degenerate/unknown bases.)
 
 **Example:**
 
@@ -2483,6 +2484,7 @@ ATGAACGAAAATCTATTCGC...
 - `05-<gene_name>_RSCU.csv` (a tabular file containing RSCU values and codon usage counts for a specified gene).  
 - `06-<gene_name>_RSCU_plot_file.csv` (a tabular file containing raw data for custom plotting).  
 - `07-<gene_name>_RSCU_plot.pdf` (a plot generated using default parameters).
+- `08-sequence_check.csv` (Table file recording the per-gene sequence check: raw length, cleaned length, removed characters and their counts, tail bases not forming a complete codon, codons used, and skipped codons containing degenerate/unknown bases. In the Plus version the file name is prefixed with the sample name.)
 
 **Example:**
 
