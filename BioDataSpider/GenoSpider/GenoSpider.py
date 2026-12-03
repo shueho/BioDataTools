@@ -108,6 +108,13 @@ import dataVisualization as dv
 HOME = os.path.abspath(sys.path[0])
 PWD = os.path.abspath('.')
 
+def safe_path(p):
+	ap = os.path.abspath(os.path.join(PWD, p))
+	if os.path.commonpath([ap, PWD]) != PWD:
+		print("Invalid path: access outside the working directory is not allowed.")
+		return None
+	return ap
+
 #if oe.ON:
 #	CONFIG["5"][1] = False
 
@@ -171,10 +178,16 @@ def manu():
 		elif comm == "getTaxInfoFromAssemble": 
 			q = input("The default is: all_accession.txt \nEnter the path to the Assemble Info file: ")
 			q = q if q else "all_accession.txt"
+			q = safe_path(q)
+			if q is None:
+				continue
 			ogt.taxonomy_from_assembly(q) if CONFIG["5"][1] else gtc.get_taxonomy_from_assembly(q)
 		elif comm == "mergeAssemble_TaxInfo": 
 			q1 = input("Enter the path to the Assemble Info file: ")
 			q2 = input("Enter the path to the Tax Info file: ")
+			q1, q2 = safe_path(q1), safe_path(q2)
+			if q1 is None or q2 is None:
+				continue
 			gtc.mergeInfoTable(q1, q2)
 		elif comm == "dataVisualization": 
 			q1 = input("The default is: mergeResult.txt \nEnter the path to the Summary information file: ").strip()
