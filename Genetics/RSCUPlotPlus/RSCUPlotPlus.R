@@ -149,7 +149,7 @@ main_fun_one = function(pcg,codonTable,gene="Total"){
         TAIL_LEN = len - full_length,
         CODONS_USED = as.integer(total_codons),
         CODONS_SKIPPED = length(bad_codons),
-        SKIPPED_DETAIL = paste(paste0(names(bad_tab), "(", as.integer(bad_tab), ")"), collapse = ";"),
+        SKIPPED_DETAIL = if (length(bad_codons) == 0) "" else paste(paste0(names(bad_tab), "(", as.integer(bad_tab), ")"), collapse = ";"),
         stringsAsFactors = FALSE
       )
     }
@@ -161,8 +161,22 @@ main_fun_one = function(pcg,codonTable,gene="Total"){
   }
   freq_result <- calculate_gene_codon_frequency(fasta_df)
   codon_freq <- freq_result$codon_freq
+  # 一条有效密码子都没有时（全 N / 全 gap / 全是碎片），03-07 的矩阵与图无从谈起：
+  # 02 仍写出只含表头的空表（避免 0 字节文件打不开），随后跳过 03-07 并说明原因，
+  # 而不是让 spread(NULL) 抛出一句用户看不懂的报错
+  if (is.null(codon_freq) || nrow(codon_freq) == 0) {
+    codon_freq <- data.frame(gene_name = character(0), count.codons = character(0),
+                             count.Freq = integer(0), frequency = numeric(0))
+    empty_input <- TRUE
+  } else {
+    empty_input <- FALSE
+  }
   write.csv(codon_freq, file = paste(sam, "_02-Codon_occurrence_in_all_gene.csv",sep=""), row.names = FALSE)
   write.csv(freq_result$seq_check, file = paste(sam, "_08-sequence_check.csv",sep=""), row.names = FALSE)
+  if (empty_input) {
+    message("没有任何基因含有效密码子，已跳过 03-07 的 RSCU 计算；逐条明细见 08 文件")
+    return(invisible(NULL))
+  }
   
   # 03.获得所有PCGs，以及整体的密码子使用情况
   generate_codon_list <- function() {
@@ -193,13 +207,13 @@ main_fun_one = function(pcg,codonTable,gene="Total"){
     #con_num = 2
     co_matrix = t(spread(codon_freq[c(1,2,3)], key = count.codons, value = count.Freq))
     new_colnames <- as.character(co_matrix[1,])
-    co_matrix = data.frame(codon = rownames(co_matrix[-1,]), co_matrix[-1,])
+    co_matrix = data.frame(codon = rownames(co_matrix[-1, , drop = FALSE]), co_matrix[-1, , drop = FALSE])
     colnames(co_matrix) = c("codon",new_colnames)
     tem = data.frame(codon=generate_codon_list())
     co_matrix = merge(tem, co_matrix, by = "codon",all=TRUE)
     co_matrix[is.na(co_matrix)] <- 0
-    co_matrix[, -1] <- lapply(co_matrix[, -1], as.numeric) 
-    co_matrix$Total <- rowSums(co_matrix[, -1])
+    co_matrix[, -1] <- lapply(co_matrix[, -1, drop = FALSE], as.numeric) 
+    co_matrix$Total <- rowSums(co_matrix[, -1, drop = FALSE])
     co_matrix = merge(getCodonList(con_num), co_matrix, by = "codon",all=TRUE)
     co_matrix$codon = factor(co_matrix$codon,levels = generate_codon_list())
     co_matrix = co_matrix[order(co_matrix$codon),]
